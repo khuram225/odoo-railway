@@ -41,10 +41,46 @@ class TestDesignRefOrder(TransactionCase):
     def test_a_line_with_no_window_goes_last(self):
         order = self._order()
         self.env['sale.order.line'].create({
-            'order_id': order.id, 'name': 'Delivery', 'display_type': 'line_note'})
+            'order_id': order.id, 'name': 'Delivery', 'sequence': 1})
         self._add(order, 'W2')
         self._add(order, 'W1')
         self.assertEqual(self._refs(order), ['W1', 'W2', None])
+
+    def _note(self, order, text, kind, after):
+        """A section or note line placed directly under `after`."""
+        return self.env['sale.order.line'].create({
+            'order_id': order.id, 'name': text, 'display_type': kind,
+            'sequence': after.sequence + 1})
+
+    def _names(self, order):
+        lines = order.order_line.sorted(lambda l: (l.sequence, l.id))
+        return [l.aw_design_ids[:1].name or l.name for l in lines]
+
+    def test_a_note_stays_under_its_window_and_a_heading_stays_on_top(self):
+        order = self._order()
+        w1 = self._add(order, 'W1')
+        w2 = self._add(order, 'W2')
+        heading = self.env['sale.order.line'].create({
+            'order_id': order.id, 'name': 'Ground floor',
+            'display_type': 'line_section', 'sequence': 0})
+        self._note(order, 'Note for W2', 'line_note', w2.sale_order_line_id)
+        self._note(order, 'Second note', 'line_note', w2.sale_order_line_id)
+        # W2 moves above W1 once W1 is renamed W3
+        w1.name = 'W3'
+        self.assertEqual(
+            self._names(order),
+            ['Ground floor', 'W2', 'Note for W2', 'Second note', 'W3'])
+        self.assertEqual(heading.sequence, min(order.order_line.mapped('sequence')))
+
+    def test_a_plain_line_goes_last_with_its_own_note(self):
+        order = self._order()
+        plain = self.env['sale.order.line'].create({
+            'order_id': order.id, 'name': 'Delivery', 'sequence': 1})
+        self._note(order, 'Delivery note', 'line_note', plain)
+        self._add(order, 'W2')
+        self._add(order, 'W1')
+        self.assertEqual(self._names(order),
+                         ['W1', 'W2', 'Delivery', 'Delivery note'])
 
     def test_the_line_shows_its_ref(self):
         order = self._order()

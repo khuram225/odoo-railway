@@ -34,22 +34,31 @@ class SaleOrder(models.Model):
     def _aw_sort_lines_by_ref(self):
         """Rewrite the line `sequence` so the lines read in Design Ref order:
         letters, then the number as a number (D8 before W1, W2 before W10);
-        lines with no window after them, in the order they had. Draft and sent
+        a section or note line stays under the line above it (one before the first
+        window stays at the top); plain lines with no window go last. Draft and sent
         quotations only: a confirmed order's sequence is never touched. Only
         a line whose sequence changes is written."""
         for order in self:
             if order.state not in ('draft', 'sent'):
                 continue
             current = order.order_line.sorted(lambda l: (l.sequence, l.id))
-            with_ref, without = [], []
+            # A window's line carries the section and note lines directly under
+            # it; a heading before the first line stays at the top.
+            head, groups = [], []
             for line in current:
+                if line.display_type:
+                    (groups[-1]['lines'] if groups else head).append(line)
+                    continue
                 design = line.aw_design_ids[:1]
-                if design and design.name:
-                    with_ref.append((natural_key(design.name, design.id), line))
-                else:
-                    without.append(line)
-            with_ref.sort(key=lambda pair: pair[0])
-            wanted = [line for _key, line in with_ref] + without
+                key = (natural_key(design.name, design.id)
+                       if design and design.name else None)
+                groups.append({'key': key, 'lines': [line]})
+            with_ref = sorted((g for g in groups if g['key'] is not None),
+                              key=lambda g: g['key'])
+            plain = [g for g in groups if g['key'] is None]
+            wanted = list(head)
+            for group in with_ref + plain:
+                wanted.extend(group['lines'])
             for index, line in enumerate(wanted, start=1):
                 if line.sequence != index * 10:
                     line.sequence = index * 10
