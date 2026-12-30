@@ -17,6 +17,7 @@ from contextlib import closing
 from odoo import _, api, fields, models
 
 from .cost_rule import money
+from .natural import natural_key
 
 _logger = logging.getLogger(__name__)
 
@@ -79,7 +80,9 @@ class AwCostPreviewWizard(models.TransientModel):
             [('state', 'in', ('draft', 'sent'))], order='id')
         total_now = total_rule = 0.0
         windows = 0
-        for design in orders.aw_design_ids.sorted('id'):
+        # quote by quote, each in Design Ref order (display order only)
+        for design in orders.aw_design_ids.sorted(
+                key=lambda d: (d.sale_order_id.id, natural_key(d.name, d.id))):
             values = {
                 'wizard_id': self.id, 'design_id': design.id,
                 'order_name': design.sale_order_id.name,

@@ -151,3 +151,25 @@ class TestCostPreview(TransactionCase):
         self.assertTrue(row.zero_cost)
         self.assertEqual(row.cost_rule, 777.0)
         self.assertEqual(wizard.variant_ids[0].zero_cost, True)
+
+
+@tagged('post_install', '-at_install')
+class TestCostPreviewRowOrder(TransactionCase):
+
+    def test_a_quotes_windows_come_in_design_ref_order(self):
+        family, series = seeded_family_series(self.env)
+        order = self.env['sale.order'].create({
+            'partner_id': self.env['res.partner'].create(
+                {'name': 'Preview order customer'}).id,
+            'aw_default_series_id': series.id})
+        made = {}
+        for ref in ('W10', 'W2', 'W1'):
+            design = order._create_fenestration_position(
+                series, family=family, location='Loc ' + ref)
+            design.write({'name': ref})
+            made[ref] = design
+        action = self.env['aw.cost.preview.wizard'].action_open()
+        wizard = self.env['aw.cost.preview.wizard'].browse(action['res_id'])
+        mine = wizard.line_ids.filtered(
+            lambda l: l.design_id.sale_order_id == order).sorted('id')
+        self.assertEqual(mine.design_id.mapped('name'), ['W1', 'W2', 'W10'])

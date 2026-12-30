@@ -155,3 +155,97 @@ class TestCutBatches(TransactionCase):
         legacy.design_ids = [(5, 0, 0)]
         self.assertEqual(self.Plan._backfill_batches(), 0)
         self.assertFalse(legacy.design_ids)
+
+
+@tagged('post_install', '-at_install')
+class TestBatchDialogOrder(TransactionCase):
+    """The New batch dialog lists windows in Design Ref order; the batch made
+    from them is the one it always was."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+        cls.family, cls.series = seeded_family_series(env)
+        cls.order = env['sale.order'].create({
+            'partner_id': env['res.partner'].create(
+                {'name': 'Dialog order customer'}).id,
+            'aw_default_series_id': cls.series.id})
+        leaf = {'width_mm': 1200.0,
+                'leaf_type_id': cls.series.leaf_type_ids[0].id}
+        cls.designs = {}
+        # made in a scrambled order, so the id order is not the natural one
+        for ref in ('W11', 'W2', 'W10', 'W1', 'W3'):
+            design = cls.order._create_fenestration_position(
+                cls.series, family=cls.family, location='Loc ' + ref)
+            design.write({'name': ref, 'width_mm': 2400.0, 'height_mm': 1800.0})
+            design.save_layout({
+                'header': design.get_configurator_data()['header'],
+                'rows': [{'height_mm': 1800.0,
+                          'leaves': [dict(leaf), dict(leaf)]}]})
+            cls.designs[ref] = design
+
+    def _dialog(self):
+        action = self.order.action_new_batch()
+        return self.env[action['res_model']].browse(action['res_id'])
+
+    @staticmethod
+    def _shape(plan):
+        """What was cut: per profile group, per bar, the pieces and lengths."""
+        return sorted(
+            (group.product_id.id, round(bar.stock_mm, 1),
+             tuple(sorted((cut.piece_ref or '', round(cut.length_mm, 1))
+                          for cut in bar.cut_ids)))
+            for group in plan.group_ids for bar in group.bar_ids)
+
+    def test_the_rows_are_in_design_ref_order(self):
+        lines = self._dialog().line_ids.sorted('id')
+        self.assertEqual(lines.design_id.mapped('name'),
+                         ['W1', 'W2', 'W3', 'W10', 'W11'])
+        self.assertTrue(all(lines.mapped('selected')))
+
+    def test_the_same_windows_give_the_same_cutting_plan(self):
+        every = self.env['aw.design']
+        for design in self.designs.values():
+            every |= design
+        # through the dialog (rows in Design Ref order)
+        self._dialog().action_create()
+        by_dialog = self.order.aw_cut_plan_ids
+        self.assertEqual(by_dialog.design_ids, every)
+        self.assertEqual(by_dialog.batch_no, 1)
+        shape_dialog = self._shape(by_dialog)
+        self.assertTrue(shape_dialog)
+        # the same windows made directly, in id order, as the batch always was
+        by_dialog.action_cancel_batch()
+        direct = self.env['aw.cut.plan'].create({
+            'sale_order_id': self.order.id,
+            'design_ids': [(6, 0, every.sorted('id').ids)]})
+        direct._generate()
+        self.assertEqual(direct.design_ids, every)
+        self.assertEqual(self._shape(direct), shape_dialog)
+
+
+@tagged('post_install', '-at_install')
+class TestOrderLinesRefColumn(TransactionCase):
+
+    def test_the_ref_column_comes_before_the_product_column(self):
+        from lxml import etree
+        view = self.env['sale.order'].get_view(view_type='form')
+        arch = etree.fromstring(view['arch'])
+        columns = arch.xpath("//field[@name='order_line']/list/field")
+        names = [c.get('name') for c in columns]
+        self.assertIn('aw_design_ref', names)
+        self.assertIn('product_template_id', names)
+        self.assertLess(names.index('aw_design_ref'),
+                        names.index('product_template_id'))
+        ref = columns[names.index('aw_design_ref')]
+        self.assertNotIn(ref.get('column_invisible'), ('1', 'True', 'true'))
+        self.assertNotEqual(ref.get('optional'), 'hide')
+        # nothing visible stands in front of it but the drag handle
+        for column in columns[:names.index('aw_design_ref')]:
+            self.assertTrue(
+                column.get('widget') == 'handle'
+                or column.get('column_invisible') in ('1', 'True', 'true')
+                or column.get('optional') == 'hide'
+                or column.get('invisible') in ('1', 'True', 'true'),
+                "%s is visible before Ref" % column.get('name'))
