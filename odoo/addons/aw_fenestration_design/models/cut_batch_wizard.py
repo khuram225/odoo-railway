@@ -20,7 +20,10 @@ class AwCutBatchWizard(models.TransientModel):
 
     def action_create(self):
         self.ensure_one()
-        chosen = self.line_ids.filtered('selected').design_id
+        # In id order, as the batch always got them: the dialog's rows are in
+        # Design Ref order for reading, but the order of the windows reaches
+        # the packing (which piece of equal length sits on which bar).
+        chosen = self.line_ids.filtered('selected').design_id.sorted('id')
         if not chosen:
             raise UserError(_("Tick at least one window for this batch."))
         blocking = chosen.filtered(lambda d: d.check_error_count)
