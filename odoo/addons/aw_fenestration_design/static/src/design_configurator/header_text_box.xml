@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+
+    <!-- UNCONTROLLED on purpose: no t-att-value, no t-model. OWL writes a
+         bound value back whenever the component renders, and the first
+         keystroke after a save renders (the dirty flag), which put the
+         stored value over what was typed: the first backspace was lost.
+         The value is set from header_text_box.js only while the box is not
+         focused. -->
+    <t t-name="aw_fenestration_design.HeaderTextBox">
+        <input t-ref="input" t-att-type="props.type || 'text'"
+               t-att-class="props.class" t-att-step="props.step"
+               t-att-min="props.min" t-att-placeholder="props.placeholder"
+               t-att-data-aw-textbox="props.field || '1'"
+               t-on-input="onInput" t-on-blur="commit" t-on-keydown="onKeydown"/>
+    </t>
+
+</templates>

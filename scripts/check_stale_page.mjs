@@ -116,6 +116,7 @@ const window = { innerWidth: 1440, innerHeight: 900, addEventListener() {}, remo
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} } };
 const Component = class {};
 const SizeBox = class {};
+const HeaderTextBox = class {};
 const Many2One = class {};
 const ConfirmationDialog = class {};
 const useState = (o) => o;

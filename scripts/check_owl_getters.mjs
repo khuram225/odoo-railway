@@ -166,6 +166,7 @@ const document = {
 const Component = class {};
 const useState = (o) => o;
 const SizeBox = class {};
+const HeaderTextBox = class {};
 const Many2One = class {};
 const useRef = () => ({ el: null });
 const onWillStart = () => {};
@@ -466,6 +467,123 @@ const useEffect = (fn) => { globalThis.__sbEffect = fn; };
         if (!pass) {
             failures++;
         }
+    }
+}
+
+// HEADER TEXT BOX: Design Ref, Location and the manual rate must not be bound
+// to the stored value. A bound `t-att-value` is written back on every render,
+// and the first keystroke after a save renders (the dirty flag): the typed
+// text was replaced and the first backspace did nothing.
+{
+    console.log("\nHEADER TEXT BOX: typing never writes the value");
+    const base = "odoo/addons/aw_fenestration_design/static/src/design_configurator/";
+    const box_xml = readFileSync(base + "header_text_box.xml", "utf8");
+    const box_input = (box_xml.match(/<input[\s\S]*?\/>/) || [""])[0];
+    const bound_box = /t-att-value|t-model|\svalue=/.test(box_input);
+    console.log(`  ${bound_box ? "FAIL" : "ok  "} the <input> binds no value`);
+    if (bound_box) {
+        failures++;
+    }
+    // No text input of the configurator may both listen to `input` and bind a
+    // value: that is the bug, wherever it is written. A plain handler that
+    // stores each keystroke (the spec name) is fine because the stored value
+    // IS the typed one; only handlers that do NOT store it are flagged, so
+    // the list below names the audited exceptions.
+    const page = readFileSync(base + "design_configurator.xml", "utf8");
+    const AUDITED = ["onSpecNameInput"];
+    const bad = [];
+    for (const m of page.matchAll(/<input\b[^>]*?>/g)) {
+        const tag = m[0];
+        if (/t-att-value/.test(tag) && /t-on-input/.test(tag)
+                && !AUDITED.some((name) => tag.includes(name))) {
+            bad.push(tag.replace(/\s+/g, " ").slice(0, 120));
+        }
+    }
+    console.log(`  ${bad.length ? "FAIL" : "ok  "} no input binds a value AND marks dirty on input`
+        + (bad.length ? `: ${bad.join(" | ")}` : ""));
+    if (bad.length) {
+        failures++;
+    }
+
+    const holder = { el: null };
+    const prelude = `
+const Component = class {};
+const useRef = () => globalThis.__hbHolder;
+const useEffect = (fn, deps) => { globalThis.__hbEffect = (v) => fn(...(v ?? deps())); globalThis.__hbDeps = deps; };
+`;
+    globalThis.__hbHolder = holder;
+    globalThis.document = { activeElement: null };
+    const src = readFileSync(base + "header_text_box.js", "utf8").replace(
+        /^\s*import\s[\s\S]*?from\s*["'][^"']+["'];?\s*$/gm, "");
+    const tmp = join(dir, "header_text_box.mjs");
+    writeFileSync(tmp, prelude + src, "utf8");
+    const { HeaderTextBox } = await import(pathToFileURL(tmp).href);
+
+    const committed = [];
+    let dirtyMarks = 0;
+    const hb = new HeaderTextBox();
+    hb.props = {
+        value: "W1",
+        onInput: () => { dirtyMarks += 1; },
+        onCommit: (text) => committed.push(text),
+    };
+    hb.setup();
+    let current = "";
+    let writes = 0;
+    const el = {
+        get value() { return current; },
+        set value(v) { writes += 1; current = v; },
+    };
+    holder.el = el;
+    globalThis.__hbEffect();            // mount: the one allowed write
+    const mounted = writes;
+    globalThis.document.activeElement = el;      // the user clicks in
+    // one backspace, then a re-render with the SAME stored value (the dirty
+    // flag): the box must not be written, so the character stays gone
+    current = "W";
+    hb.onInput({ target: el });
+    globalThis.__hbEffect();            // the render caused by the dirty flag
+    const afterRender = current;
+    const writesToHere = writes;
+    // the stored value changing while focused (undo) never overwrites typing
+    hb.props = { ...hb.props, value: "W9" };
+    globalThis.__hbEffect();
+    const whileFocused = current;
+    current = "W2";
+    hb.onInput({ target: el });
+    hb.onKeydown({ key: "Enter" });     // commit once
+    hb.commit();                        // the blur after Enter: nothing new
+    // Escape restores the stored value and commits nothing
+    current = "junk";
+    hb.onKeydown({ key: "Escape" });
+    const afterEsc = current;
+    hb.commit();
+    // an unchanged box commits nothing
+    const before = committed.length;
+    hb.commit();
+    const checks = [
+        [mounted === 1 && writesToHere === 1, `value written once on mount, none while typing or re-rendering (${writesToHere})`],
+        [afterRender === "W", `a re-render while typing leaves the text alone ("${afterRender}")`],
+        [whileFocused === "W", `a stored change while focused does not overwrite typing ("${whileFocused}")`],
+        [dirtyMarks === 2, `each keystroke only marks dirty (${dirtyMarks})`],
+        [committed.length === 1 && committed[0] === "W2", `Enter commits once, what was typed (${JSON.stringify(committed)})`],
+        [afterEsc === "W9", `Escape puts the stored value back ("${afterEsc}")`],
+        [committed.length === before, "an unchanged box commits nothing"],
+    ];
+    for (const [pass, message] of checks) {
+        console.log(`  ${pass ? "ok  " : "FAIL"} ${message}`);
+        if (!pass) {
+            failures++;
+        }
+    }
+    // a box that is NOT focused does follow the stored value (undo, load)
+    globalThis.document.activeElement = null;
+    hb.props = { ...hb.props, value: "W7" };
+    globalThis.__hbEffect();
+    const follows = current === "W7";
+    console.log(`  ${follows ? "ok  " : "FAIL"} a box that is not focused follows the stored value`);
+    if (!follows) {
+        failures++;
     }
 }
 

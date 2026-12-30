@@ -94,10 +94,11 @@
                         </div>
                         <div>
                             <label class="form-label small text-muted mb-0">Design Ref</label>
-                            <input type="text" class="form-control form-control-sm"
-                                   t-att-value="state.data.header.name"
-                                   t-on-input="() => this.markDirty()"
-                                   t-on-change="(ev) => this.onHeaderChange('name', ev.target.value)"/>
+                            <HeaderTextBox class="'form-control form-control-sm'"
+                                           field="'name'"
+                                           value="state.data.header.name || ''"
+                                           onInput="() => this.markDirty()"
+                                           onCommit="(text) => this.onHeaderChange('name', text)"/>
                         </div>
                         <div>
                             <label class="form-label small text-muted mb-0">Qty</label>
@@ -108,10 +109,11 @@
                         </div>
                         <div>
                             <label class="form-label small text-muted mb-0">Location</label>
-                            <input type="text" class="form-control form-control-sm"
-                                   t-att-value="state.data.header.location"
-                                   t-on-input="() => this.markDirty()"
-                                   t-on-change="(ev) => this.onHeaderChange('location', ev.target.value)"/>
+                            <HeaderTextBox class="'form-control form-control-sm'"
+                                           field="'location'"
+                                           value="state.data.header.location || ''"
+                                           onInput="() => this.markDirty()"
+                                           onCommit="(text) => this.onHeaderChange('location', text)"/>
                         </div>
                         <div t-if="showIn" class="o_aw_hdr_core">
                             <label class="form-label small text-muted mb-0">
@@ -1716,12 +1718,13 @@
                                 <label class="form-label small text-muted mb-0">
                                     Manual rate (per sqft)
                                 </label>
-                                <input type="number" step="any" min="0"
-                                       class="form-control form-control-sm"
-                                       placeholder="Empty = use calculated"
-                                       t-att-value="pricing.manual_rate or ''"
-                                       t-on-input="() => this.markDirty()"
-                                       t-on-change="onManualRateChange"/>
+                                <HeaderTextBox type="'number'" step="'any'" min="'0'"
+                                               class="'form-control form-control-sm'"
+                                               field="'manual_rate'"
+                                               placeholder="'Empty = use calculated'"
+                                               value="String(pricing.manual_rate || '')"
+                                               onInput="() => this.markDirty()"
+                                               onCommit="(text) => this.onManualRateChange({ target: { value: text } })"/>
                                 <div class="form-text small">
                                     Clear it to return to the calculated
                                     price. Applies on Enter or Tab; Save keeps it.

@@ -17,6 +17,7 @@ import { FormViewDialog } from "@web/views/view_dialogs/form_view_dialog";
 import { presetThumb } from "../preset_thumbnail/preset_thumbnail";
 import { clearUnsavedCheck, setUnsavedCheck } from "../stale_page/stale_page_logic";
 import { SizeBox } from "./size_box";
+import { HeaderTextBox } from "./header_text_box";
 import { HardwareKitDialog } from "./hardware_kit_dialog";
 import { Many2One } from "@web/views/fields/many2one/many2one";
 
@@ -358,7 +359,7 @@ function saveRightTab(key) {
 
 export class DesignConfigurator extends Component {
     static template = "aw_fenestration_design.DesignConfigurator";
-    static components = { SizeBox, Many2One };
+    static components = { SizeBox, HeaderTextBox, Many2One };
     static props = { ...standardActionServiceProps };
 
     setup() {
@@ -2213,7 +2214,20 @@ export class DesignConfigurator extends Component {
         this.state.canRedo = this.history.redo.length > 0;
     }
 
+    /**
+     * Commit a header box that still has the cursor (Design Ref, Location,
+     * manual rate, Width, Height) BEFORE a toolbar action reads the layout:
+     * blurring it commits through the box's own blur handler, synchronously.
+     */
+    flushActiveBox() {
+        const el = typeof document !== "undefined" ? document.activeElement : null;
+        if (el && el.matches?.("[data-aw-textbox], [data-aw-size]")) {
+            el.blur();
+        }
+    }
+
     undo() {
+        this.flushActiveBox();
         const h = this.history;
         if (!h || !h.undo.length) {
             return;
@@ -2223,6 +2237,7 @@ export class DesignConfigurator extends Component {
     }
 
     redo() {
+        this.flushActiveBox();
         const h = this.history;
         if (!h || !h.redo.length) {
             return;
@@ -2265,6 +2280,7 @@ export class DesignConfigurator extends Component {
     // -- discard (the X) ----------------------------------------------------------
     /** Back to the saved window, after asking when there is something to lose. */
     discard() {
+        this.flushActiveBox();
         if (!this.state.dirty) {
             // nothing to lose: the X leaves, like a form's
             this.env.config.historyBack();
@@ -6216,6 +6232,7 @@ export class DesignConfigurator extends Component {
 
     // -- catalog actions ----------------------------------------------------
     async saveAsPreset() {
+        this.flushActiveBox();
         // Saved first, so the wizard reads the layout from the record
         // rather than needing the whole tree passed through a context.
         if (this.state.dirty) {
@@ -6227,6 +6244,7 @@ export class DesignConfigurator extends Component {
     }
 
     async duplicatePosition() {
+        this.flushActiveBox();
         if (this.state.dirty) {
             await this.save();
         }
@@ -6236,6 +6254,7 @@ export class DesignConfigurator extends Component {
     }
 
     async makeCopies() {
+        this.flushActiveBox();
         if (this.state.dirty) {
             await this.save();
         }
@@ -6578,6 +6597,7 @@ export class DesignConfigurator extends Component {
 
     // -- save --------------------------------------------------------------
     async save() {
+        this.flushActiveBox();
         const data = this.state.data;
         // Taken BEFORE the call: it must describe the layout being sent.
         const snapshot = await this.buildSnapshot();
@@ -6597,6 +6617,7 @@ export class DesignConfigurator extends Component {
 
     /** The sale order this window is quoted on. Saves first, like Form. */
     async openQuotation() {
+        this.flushActiveBox();
         const orderId = this.state.data?.header?.sale_order_id;
         if (!orderId) {
             return;
@@ -6615,6 +6636,7 @@ export class DesignConfigurator extends Component {
 
     /** The existing shop drawing report, for this window. */
     async printShopDrawing() {
+        this.flushActiveBox();
         if (this.state.dirty) {
             await this.save();
         }

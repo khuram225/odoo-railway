@@ -11,6 +11,7 @@ const STUBS = `
 const Component = class {};
 const useState = (o) => o;
 const SizeBox = class {};
+const HeaderTextBox = class {};
 const Many2One = class {};
 const FormViewDialog = class {};
 const useRef = () => ({ el: null });
