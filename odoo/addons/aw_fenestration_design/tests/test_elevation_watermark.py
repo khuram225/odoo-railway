@@ -115,10 +115,19 @@ class TestElevationWatermark(TransactionCase):
         self.assertEqual(five, sorted(five, key=lambda d: d.id))
 
     def test_the_quote_lines_keep_their_own_order(self):
-        lines = self.order.order_line.sorted('sequence')
+        # Adding or renaming a window sorts the lines by ref, so the drag is
+        # simulated AFTER the windows exist: the lines are given a sequence
+        # that is not the natural order.
+        dragged = ['W11', 'W2', 'W12', 'W1', 'W10', 'W3']
+        for index, ref in enumerate(dragged, start=1):
+            self.designs[ref].sale_order_line_id.sequence = index * 10
+        lines = self.order.order_line.sorted(lambda l: (l.sequence, l.id))
         self.assertEqual(
-            [l.aw_design_ids.name for l in lines if l.aw_design_ids],
-            ['W11', 'W2', 'W12', 'W1', 'W10', 'W3'])
+            [l.aw_design_ids.name for l in lines if l.aw_design_ids], dragged)
+        # the reports still print the windows in Design Ref order, whatever
+        # the lines were dragged to
+        self.assertEqual(
+            self.order._aw_elevation_designs().mapped('name'), self.refs)
 
     # -- one details block -----------------------------------------------------
     def test_the_sheet_and_the_schedule_print_the_same_rows(self):
