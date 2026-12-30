@@ -6,6 +6,8 @@ from markupsafe import Markup
 from odoo.exceptions import UserError
 from odoo.tools.misc import formatLang
 
+from .natural import natural_key
+
 _logger = logging.getLogger(__name__)
 
 
@@ -16,6 +18,45 @@ class SaleOrder(models.Model):
     # so it's a real column and can carry this One2many.
     aw_design_ids = fields.One2many(
         'aw.design', 'sale_order_id', string='Fenestration Designs')
+    # The same windows in Design Ref order (W1, W2, W10; D8 before W1) for the
+    # Fenestration tab. Not stored: aw.design._order stays 'id', which a dozen
+    # callers rely on, and a natural order cannot be a SQL order anyway.
+    aw_design_sorted_ids = fields.One2many(
+        'aw.design', 'sale_order_id', string='Windows',
+        compute='_compute_aw_design_sorted_ids')
+
+    @api.depends('aw_design_ids.name')
+    def _compute_aw_design_sorted_ids(self):
+        for order in self:
+            order.aw_design_sorted_ids = order.aw_design_ids.sorted(
+                key=lambda d: natural_key(d.name, d.id))
+
+    def _aw_sort_lines_by_ref(self):
+        """Rewrite the line `sequence` so the lines read in Design Ref order:
+        letters, then the number as a number (D8 before W1, W2 before W10);
+        lines with no window after them, in the order they had. Draft and sent
+        quotations only: a confirmed order's sequence is never touched. Only
+        a line whose sequence changes is written."""
+        for order in self:
+            if order.state not in ('draft', 'sent'):
+                continue
+            current = order.order_line.sorted(lambda l: (l.sequence, l.id))
+            with_ref, without = [], []
+            for line in current:
+                design = line.aw_design_ids[:1]
+                if design and design.name:
+                    with_ref.append((natural_key(design.name, design.id), line))
+                else:
+                    without.append(line)
+            with_ref.sort(key=lambda pair: pair[0])
+            wanted = [line for _key, line in with_ref] + without
+            for index, line in enumerate(wanted, start=1):
+                if line.sequence != index * 10:
+                    line.sequence = index * 10
+
+    def action_sort_by_ref(self):
+        self._aw_sort_lines_by_ref()
+        return True
 
     # The quote's drawing check: windows whose picture the quotation will leave
     # out. Not stored (no column); only read on a quotation still being made.
@@ -393,6 +434,14 @@ class SaleOrderLine(models.Model):
 
     aw_design_ids = fields.One2many(
         'aw.design', 'sale_order_line_id', string='Fenestration Design')
+    # The window's Design Ref, shown first in the line list. Not stored.
+    aw_design_ref = fields.Char(
+        string='Ref', compute='_compute_aw_design_ref')
+
+    @api.depends('aw_design_ids.name')
+    def _compute_aw_design_ref(self):
+        for line in self:
+            line.aw_design_ref = line.aw_design_ids[:1].name or False
 
     def action_open_design(self):
         """The design's History page. The quote tab uses the configurator

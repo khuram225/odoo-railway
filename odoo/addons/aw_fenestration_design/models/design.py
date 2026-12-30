@@ -633,7 +633,17 @@ class AwDesign(models.Model):
                     "Make copies."))
         designs = super().create(vals_list)
         designs._sync_sale_order_line()
+        designs._aw_resort_quote()
         return designs
+
+    def _aw_resort_quote(self):
+        """Put the quote's lines back in Design Ref order. Called when a window
+        is added or its ref changes, never on a plain save, so a line the user
+        dragged stays where it was put. `aw_defer_ref_sort` in the context
+        leaves it to the caller (Make copies sorts once at the end)."""
+        if self.env.context.get('aw_defer_ref_sort'):
+            return
+        self.sale_order_line_id.order_id._aw_sort_lines_by_ref()
 
     def write(self, vals):
         # A window is one window. A quantity can only be left as it is (an
@@ -653,7 +663,16 @@ class AwDesign(models.Model):
                                  for l in d._spec_profile_lines()}
                           for d in self}
                          if 'template_id' in vals else {})
+        old_refs = ({d.id: d.name for d in self}
+                    if 'name' in vals or 'sale_order_line_id' in vals else {})
         res = super().write(vals)
+        # Only a ref that really changed (every configurator save writes the
+        # header back, name included).
+        moved = self.filtered(
+            lambda d: d.id in old_refs and (
+                'sale_order_line_id' in vals or old_refs[d.id] != d.name))
+        if moved:
+            moved._aw_resort_quote()
         # A different spec means different lines, so the per-line
         # thickness the window mirrored belongs to the old one. Only on
         # a real change: save_layout writes the same template back on

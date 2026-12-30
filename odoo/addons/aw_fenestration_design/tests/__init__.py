@@ -54,3 +54,4 @@ from . import test_print_chunks
 from . import test_elevation_watermark
 from . import test_copy_drawing
 from . import test_size_rules
+from . import test_design_ref_order

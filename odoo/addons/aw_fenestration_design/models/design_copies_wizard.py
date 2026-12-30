@@ -55,12 +55,15 @@ class AwDesignCopiesWizard(models.TransientModel):
                 "them into smaller lists.", count=len(locations),
                 max=MAX_COPIES))
         made = self.env['aw.design']
+        # one sort at the end rather than one per copy
+        design = design.with_context(aw_defer_ref_sort=True)
         for location in locations:
             copy = design.copy_position()
             copy.location = location
             if design.bom_line_ids:
                 copy._explode()          # so the quote line carries a price
             made |= copy
+        order._aw_sort_lines_by_ref()
         order.message_post(body=_(
             "%(who)s made %(count)s cop(ies) of %(window)s: %(names)s.",
             who=self.env.user.name, count=len(made),
