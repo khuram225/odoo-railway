@@ -314,10 +314,13 @@ class SaleOrder(models.Model):
             raise UserError(_(
                 "Every window is already in a batch. Take one out of a "
                 "Draft batch, or cancel that batch, to make a new one."))
+        # Design Ref order (W2 before W10). Only the order of the rows: the
+        # windows offered and the batch made from them are the same.
         wizard = self.env['aw.cut.batch.wizard'].create({
             'order_id': self.id,
             'line_ids': [(0, 0, {'design_id': design.id})
-                         for design in free.sorted('id')],
+                         for design in free.sorted(
+                             key=lambda d: natural_key(d.name, d.id))],
         })
         return {
             'type': 'ir.actions.act_window',
